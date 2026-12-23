@@ -1,9 +1,5 @@
-# Configuración de gitleaks: reglas por defecto y exclusión de directorios generados (muy lentos de escanear).
+# Historial y archivos preparados: reglas por defecto, sin excluir rutas.
 title = "gitleaks"
 
 [extend]
 useDefault = true
-
-[allowlist]
-description = "Directorios generados"
-paths = ['''node_modules/''', '''dist/''', '''coverage/''']
