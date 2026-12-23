@@ -18,7 +18,7 @@ run() { # run <nombre> <comando...>
 }
 
 # Secretos en el árbol de trabajo (sirve antes del primer commit)...
-run "gitleaks (archivos)" docker run --rm --network none -v "$SRC:/repo:ro" zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact --no-banner
+run "gitleaks (archivos)" docker run --rm --network none -v "$SRC:/repo:ro" zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --config /repo/.gitleaks.dir.toml --redact --no-banner
 # ...y en el historial completo cuando ya existe.
 if git rev-parse --verify HEAD >/dev/null 2>&1; then
   run "gitleaks (historial)" docker run --rm --network none -v "$SRC:/repo:ro" zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner

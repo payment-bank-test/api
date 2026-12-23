@@ -1,0 +1,9 @@
+# Solo para el árbol de trabajo: se saltan carpetas generadas, que no se versionan.
+title = "gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Directorios generados"
+paths = ['''(^|/)node_modules/''', '''(^|/)dist/''', '''(^|/)coverage/''']
