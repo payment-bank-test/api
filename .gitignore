@@ -7,3 +7,4 @@ coverage/
 .terraform/
 *.tfstate*
 *.tfplan
+dist-lambda/

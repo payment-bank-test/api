@@ -3,6 +3,7 @@ allowBuilds:
   '@parcel/watcher': false
   '@nestjs/core': false
   unrs-resolver: false
+  esbuild: false
 
 # Versiones corregidas de dependencias indirectas (solo herramientas de desarrollo).
 overrides:
