@@ -2,7 +2,7 @@
 // configuración dejaría la arquitectura sin vigilancia y nadie lo notaría.
 import { ESLint } from 'eslint';
 
-const cases = [
+const cases: [filePath: string, code: string][] = [
   [
     'src/x/domain/a.ts',
     "import { Injectable } from '@nestjs/common';\nexport const a = Injectable;\n",
@@ -13,7 +13,7 @@ const cases = [
 const eslint = new ESLint();
 for (const [filePath, code] of cases) {
   const [result] = await eslint.lintText(code, { filePath });
-  if (!result.messages.some((m) => m.ruleId === 'no-restricted-imports')) {
+  if (!result?.messages.some((m) => m.ruleId === 'no-restricted-imports')) {
     console.error(`La regla de capas NO detectó el import prohibido en ${filePath}`);
     process.exit(1);
   }
