@@ -1,10 +1,11 @@
+import type { Linter } from 'eslint';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
 
 // Límites de la arquitectura hexagonal: el dominio no conoce nada de fuera; la aplicación solo dominio y puertos.
 const libraries = ['@nestjs/*', '@aws-sdk/*', 'express'];
-const restrict = (patterns, message) => ({
+const restrict = (patterns: string[], message: string): Linter.RulesRecord => ({
   'no-restricted-imports': ['error', { patterns: [{ group: patterns, message }] }],
 });
 
@@ -13,17 +14,6 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   prettier,
-  {
-    files: ['**/*.{cjs,mjs}'],
-    languageOptions: {
-      globals: {
-        module: 'writable',
-        require: 'readonly',
-        process: 'readonly',
-        console: 'readonly',
-      },
-    },
-  },
   {
     files: ['src/*/domain/**/*.ts'],
     rules: restrict(

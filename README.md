@@ -29,4 +29,4 @@ src/
   shared/                  Result y forma de las respuestas
 ```
 
-ESLint impide que `domain` o `application` importen capas externas, y `scripts/check-layers.mjs` comprueba que esa regla sigue activa.
+ESLint impide que `domain` o `application` importen capas externas, y `scripts/check-layers.mts` comprueba que esa regla sigue activa.
