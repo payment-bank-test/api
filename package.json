@@ -14,14 +14,18 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
-    "check": "sh scripts/check-typescript.sh && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "check": "sh scripts/check-typescript.sh && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle",
     "security": "sh scripts/security.sh",
-    "prepare": "husky || true"
+    "prepare": "husky || true",
+    "bundle": "node scripts/bundle.mts && node --no-experimental-require-module scripts/smoke-bundle.mts"
   },
   "dependencies": {
+    "@codegenie/serverless-express": "^5.0.0",
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",
     "@nestjs/platform-express": "^12.7.6",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -31,9 +35,12 @@
     "@commitlint/types": "^21.3.0",
     "@eslint/js": "^10.0.1",
     "@nestjs/testing": "^12.7.6",
+    "@types/aws-lambda": "^8.10.166",
+    "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.5",
     "@types/supertest": "^7.2.1",
+    "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "husky": "^9.1.7",

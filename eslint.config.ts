@@ -10,7 +10,7 @@ const restrict = (patterns: string[], message: string): Linter.RulesRecord => ({
 });
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage'] },
+  { ignores: ['dist', 'dist-lambda', 'coverage'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   prettier,
