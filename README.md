@@ -2,6 +2,14 @@
 
 API de la tienda: NestJS con arquitectura hexagonal. El contrato está en [`contracts`](https://github.com/payment-bank-test/contracts).
 
+## Desplegado
+
+| Qué                     | Dirección                                           |
+| ----------------------- | --------------------------------------------------- |
+| Tienda                  | <https://d1cgnn4sv3ibz2.cloudfront.net>             |
+| API                     | <https://d1yuvdrewdegqi.cloudfront.net/v1/products> |
+| Documentación de la API | <https://d39bz24p8ynysa.cloudfront.net>             |
+
 ## Ejecutar
 
 Requisitos: Node 24.9+, pnpm 11 y Docker.
