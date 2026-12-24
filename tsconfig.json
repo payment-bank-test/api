@@ -10,6 +10,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "isolatedModules": false,
+    "resolveJsonModule": true,
     "rootDir": ".",
     "outDir": "dist",
     "types": ["node", "jest"]

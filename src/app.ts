@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
+import { ProblemFilter } from './shared/infrastructure/problem.filter';
 
 /** Configuración común al servidor local, las pruebas y Lambda. */
 export const configureApp = (app: INestApplication) => {
@@ -11,4 +12,5 @@ export const configureApp = (app: INestApplication) => {
     next();
   });
   app.setGlobalPrefix('v1');
+  app.useGlobalFilters(new ProblemFilter());
 };

@@ -1,6 +1,12 @@
 // Arranca el archivo empaquetado como lo hará Lambda y le pide la sonda.
 import { createRequire } from 'node:module';
 
+// La sonda no toca la base: valores de relleno para que la configuración cargue.
+Object.assign(process.env, {
+  PRODUCTS_TABLE: 'smoke',
+  BASE_FEE_IN_CENTS: '0',
+  DELIVERY_FEE_IN_CENTS: '0',
+});
 const require = createRequire(import.meta.url);
 const { handler } = require('../dist-lambda/index.js');
 const response = await handler(

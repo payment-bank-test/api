@@ -1,0 +1,1215 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Tienda de café — API de checkout",
+    "version": "1.0.0",
+    "description": "Compra de un producto con tarjeta en un ambiente de pruebas.\n\n**Flujo.** `GET /products` → el navegador tokeniza la tarjeta directamente con la pasarela →\n`POST /transactions` (queda `PENDING`) → `POST /transactions/{id}/payment` →\n`GET /transactions/{id}` hasta un estado final.\n\n**Convenciones**\n\n- Éxito: `{ \"data\": …, \"meta\": { \"request_id\": … } }`.\n- Errores: `application/problem+json` (RFC 9457) con un `code` estable.\n- Toda mutación exige `Idempotency-Key`.\n- Dinero en centavos de COP, siempre enteros. El importe lo calcula el servidor.\n- Sin inicio de sesión: cada compra entrega un `access_token`. Se exige en `X-Transaction-Token` para verla,\n  pagarla y consultar su cliente y su entrega. Un token ajeno responde `404`, igual que un id inexistente.\n- El número y el CVC de la tarjeta nunca llegan a esta API.\n",
+    "contact": {
+      "name": "Equipo de desarrollo"
+    },
+    "license": {
+      "name": "UNLICENSED"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000/v1",
+      "description": "API local"
+    },
+    {
+      "url": "http://localhost:4010",
+      "description": "Mock local (Prism), sin el prefijo /v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Productos",
+      "description": "Catálogo de la tienda."
+    },
+    {
+      "name": "Stock",
+      "description": "Unidades disponibles y reservadas."
+    },
+    {
+      "name": "Transacciones",
+      "description": "Creación, pago y estado de una compra."
+    },
+    {
+      "name": "Clientes",
+      "description": "Datos del comprador, enmascarados."
+    },
+    {
+      "name": "Entregas",
+      "description": "Envío de lo comprado."
+    },
+    {
+      "name": "Salud",
+      "description": "Sonda de disponibilidad."
+    }
+  ],
+  "paths": {
+    "/products": {
+      "get": {
+        "tags": ["Productos"],
+        "operationId": "listProducts",
+        "summary": "Lista los productos",
+        "description": "Catálogo con unidades disponibles e importes del checkout.",
+        "responses": {
+          "200": {
+            "description": "Productos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Product"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/products/{product_id}": {
+      "get": {
+        "tags": ["Productos"],
+        "operationId": "getProduct",
+        "summary": "Consulta un producto",
+        "description": "Detalle de un producto.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProductId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Producto.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Product"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/stock/{product_id}": {
+      "get": {
+        "tags": ["Stock"],
+        "operationId": "getStock",
+        "summary": "Consulta el stock",
+        "description": "Unidades disponibles y reservadas por pagos en curso.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProductId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Stock"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/transactions": {
+      "post": {
+        "tags": ["Transacciones"],
+        "operationId": "createTransaction",
+        "summary": "Crea una transacción pendiente",
+        "description": "Registra cliente y entrega y crea la transacción en PENDING con su número. No reserva stock todavía. Devuelve el `access_token` de la compra: repetir la petición con la misma clave devuelve el mismo.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Transacción creada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/CreatedTransaction"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/transactions/{transaction_id}": {
+      "get": {
+        "tags": ["Transacciones"],
+        "operationId": "getTransaction",
+        "summary": "Consulta una transacción",
+        "description": "Si el cobro está enviado y sigue pendiente, lo concilia con la pasarela antes de responder.",
+        "security": [
+          {
+            "transactionToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TransactionId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transacción.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Transaction"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/transactions/{transaction_id}/payment": {
+      "post": {
+        "tags": ["Transacciones"],
+        "operationId": "payTransaction",
+        "summary": "Paga una transacción pendiente",
+        "description": "Reserva una unidad y envía el cobro una sola vez. Repetir con la misma clave devuelve el estado actual; con otra clave responde PAYMENT_ALREADY_STARTED. Si la pasarela no contesta, queda PENDING y se concilia, sin reenviar.",
+        "security": [
+          {
+            "transactionToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TransactionId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Cobro enviado o ya resuelto; ver status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Transaction"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/customers/{customer_id}": {
+      "get": {
+        "tags": ["Clientes"],
+        "operationId": "getCustomer",
+        "summary": "Consulta un cliente",
+        "description": "Datos de contacto enmascarados.",
+        "security": [
+          {
+            "transactionToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CustomerId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cliente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Customer"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/deliveries/{delivery_id}": {
+      "get": {
+        "tags": ["Entregas"],
+        "operationId": "getDelivery",
+        "summary": "Consulta una entrega",
+        "description": "Estado del envío y producto asignado.",
+        "security": [
+          {
+            "transactionToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entrega.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Delivery"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Salud"],
+        "operationId": "getHealth",
+        "summary": "Sonda de disponibilidad",
+        "description": "Responde si el servicio está en pie.",
+        "responses": {
+          "200": {
+            "description": "En pie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["status"],
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": ["ok"]
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "transactionToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Transaction-Token",
+        "description": "Clave de una compra, entregada al crearla."
+      }
+    },
+    "schemas": {
+      "Cents": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Importe en centavos de COP.",
+        "example": 4200000
+      },
+      "Amounts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_in_cents",
+          "base_fee_in_cents",
+          "delivery_fee_in_cents",
+          "total_in_cents"
+        ],
+        "properties": {
+          "product_in_cents": {
+            "$ref": "#/components/schemas/Cents"
+          },
+          "base_fee_in_cents": {
+            "$ref": "#/components/schemas/Cents"
+          },
+          "delivery_fee_in_cents": {
+            "$ref": "#/components/schemas/Cents"
+          },
+          "total_in_cents": {
+            "$ref": "#/components/schemas/Cents"
+          }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "description",
+          "image_url",
+          "price_in_cents",
+          "currency",
+          "available_units",
+          "checkout"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Café de Nariño 340 g"
+          },
+          "description": {
+            "type": "string",
+            "example": "Tueste medio",
+            "notas de panela y cítricos.": null
+          },
+          "image_url": {
+            "type": "string",
+            "example": "/images/narino.avif"
+          },
+          "price_in_cents": {
+            "$ref": "#/components/schemas/Cents"
+          },
+          "currency": {
+            "type": "string",
+            "enum": ["COP"]
+          },
+          "available_units": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 8
+          },
+          "checkout": {
+            "$ref": "#/components/schemas/Amounts"
+          }
+        }
+      },
+      "Meta": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["request_id"],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "example": "req_8f3a1c"
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": ["type", "title", "status", "code", "retryable", "request_id"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "urn:problem:validation-failed"
+          },
+          "title": {
+            "type": "string",
+            "example": "Datos inválidos"
+          },
+          "status": {
+            "type": "integer",
+            "example": 422
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "example": "VALIDATION_FAILED"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string",
+            "example": "req_8f3a1c"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["field", "message"],
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "example": "customer.phone"
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Debe ser un celular de 10 dígitos."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Stock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["product_id", "available_units", "reserved_units"],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "available_units": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 8
+          },
+          "reserved_units": {
+            "type": "integer",
+            "minimum": 0,
+            "example": 1
+          }
+        }
+      },
+      "CustomerInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["full_name", "email", "phone"],
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 80,
+            "example": "Ana María Rojas"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 120,
+            "example": "ana@example.com"
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^3[0-9]{9}$",
+            "description": "Celular colombiano de 10 dígitos.",
+            "example": "3001234567"
+          }
+        }
+      },
+      "DeliveryInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["address_line", "city", "region"],
+        "properties": {
+          "address_line": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 120,
+            "example": "Calle 45 # 12-30 apto 501"
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60,
+            "example": "Bogotá"
+          },
+          "region": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60,
+            "example": "Cundinamarca"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 200,
+            "example": "Portería 24 horas"
+          }
+        }
+      },
+      "TransactionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["product_id", "customer", "delivery"],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerInput"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/DeliveryInput"
+          }
+        }
+      },
+      "TransactionStatus": {
+        "type": "string",
+        "enum": ["PENDING", "APPROVED", "DECLINED", "ERROR", "VOIDED"],
+        "description": "Todos salvo `PENDING` son finales."
+      },
+      "Transaction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "number",
+          "status",
+          "product_id",
+          "customer_id",
+          "delivery_id",
+          "amounts",
+          "currency",
+          "payment_submitted",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string",
+            "description": "Número legible de la transacción.",
+            "example": "TX-7K4P9Q2M"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TransactionStatus"
+          },
+          "status_message": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "delivery_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amounts": {
+            "$ref": "#/components/schemas/Amounts"
+          },
+          "currency": {
+            "type": "string",
+            "enum": ["COP"]
+          },
+          "payment_submitted": {
+            "type": "boolean",
+            "description": "`true` cuando el cobro ya se envió; no se puede volver a pagar."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreatedTransaction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["transaction", "access_token"],
+        "properties": {
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          "access_token": {
+            "type": "string",
+            "minLength": 32,
+            "description": "Clave de esta compra. Va en la cabecera X-Transaction-Token; nunca en la URL.",
+            "example": "token-de-ejemplo-de-una-compra-000000"
+          }
+        }
+      },
+      "CardPaymentMethod": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "card_token", "installments"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["CARD"]
+          },
+          "card_token": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 200,
+            "description": "Token de tarjeta entregado por la pasarela al navegador.",
+            "example": "tok_test_0000_ejemplo"
+          },
+          "installments": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 36,
+            "example": 1
+          }
+        }
+      },
+      "PaymentMethod": {
+        "description": "Cómo se paga. `type` decide qué campos se exigen; un método nuevo añade una variante.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CardPaymentMethod"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "CARD": "#/components/schemas/CardPaymentMethod"
+          }
+        }
+      },
+      "PaymentInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payment_method", "acceptance_token", "personal_data_token"],
+        "properties": {
+          "payment_method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "acceptance_token": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Aceptación de la política de privacidad. De un solo uso.",
+            "example": "token-de-aceptacion"
+          },
+          "personal_data_token": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Autorización de tratamiento de datos personales. De un solo uso.",
+            "example": "token-de-datos"
+          }
+        }
+      },
+      "Customer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "full_name", "email_masked", "phone_masked"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "full_name": {
+            "type": "string",
+            "example": "Ana María Rojas"
+          },
+          "email_masked": {
+            "type": "string",
+            "example": "a***@example.com"
+          },
+          "phone_masked": {
+            "type": "string",
+            "example": "******4567"
+          }
+        }
+      },
+      "Delivery": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "transaction_id", "status", "city", "region"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transaction_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Asignado al aprobarse el pago."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["AWAITING_PAYMENT", "ASSIGNED", "CANCELLED"]
+          },
+          "city": {
+            "type": "string",
+            "example": "Bogotá"
+          },
+          "region": {
+            "type": "string",
+            "example": "Cundinamarca"
+          }
+        }
+      }
+    },
+    "responses": {
+      "TooManyRequests": {
+        "description": "Se superó el límite de peticiones.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:problem:rate-limited",
+              "title": "Demasiadas peticiones",
+              "status": 429,
+              "code": "RATE_LIMITED",
+              "retryable": true,
+              "request_id": "req_8f3a1c"
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Fallo inesperado.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:problem:internal-error",
+              "title": "Error interno",
+              "status": 500,
+              "code": "INTERNAL_ERROR",
+              "retryable": false,
+              "request_id": "req_8f3a1c"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "La petición está mal formada.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:problem:invalid-request",
+              "title": "Petición inválida",
+              "status": 400,
+              "code": "INVALID_REQUEST",
+              "retryable": false,
+              "request_id": "req_8f3a1c"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "El recurso no existe, o el token no corresponde a él.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:problem:not-found",
+              "title": "No encontrado",
+              "status": 404,
+              "code": "NOT_FOUND",
+              "retryable": false,
+              "request_id": "req_8f3a1c"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflicto con el estado actual.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "sin_stock": {
+                "value": {
+                  "type": "urn:problem:out-of-stock",
+                  "title": "Conflicto",
+                  "status": 409,
+                  "code": "OUT_OF_STOCK",
+                  "retryable": false,
+                  "request_id": "req_8f3a1c"
+                }
+              },
+              "pago_ya_enviado": {
+                "value": {
+                  "type": "urn:problem:payment-already-started",
+                  "title": "Conflicto",
+                  "status": 409,
+                  "code": "PAYMENT_ALREADY_STARTED",
+                  "retryable": false,
+                  "request_id": "req_8f3a1c"
+                }
+              },
+              "clave_reutilizada": {
+                "value": {
+                  "type": "urn:problem:idempotency-key-reused",
+                  "title": "Conflicto",
+                  "status": 409,
+                  "code": "IDEMPOTENCY_KEY_REUSED",
+                  "retryable": false,
+                  "request_id": "req_8f3a1c"
+                }
+              },
+              "clave_en_curso": {
+                "value": {
+                  "type": "urn:problem:idempotency-in-progress",
+                  "title": "Conflicto",
+                  "status": 409,
+                  "code": "IDEMPOTENCY_IN_PROGRESS",
+                  "retryable": true,
+                  "request_id": "req_8f3a1c"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "El cuerpo supera el tamaño máximo.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:problem:payload-too-large",
+              "title": "Cuerpo demasiado grande",
+              "status": 413,
+              "code": "PAYLOAD_TOO_LARGE",
+              "retryable": false,
+              "request_id": "req_8f3a1c"
+            }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "El cuerpo incumple las reglas.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:problem:validation-failed",
+              "title": "Datos inválidos",
+              "status": 422,
+              "code": "VALIDATION_FAILED",
+              "retryable": false,
+              "request_id": "req_8f3a1c"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Falta la cabecera X-Transaction-Token.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:problem:unauthorized",
+              "title": "No autorizado",
+              "status": 401,
+              "code": "UNAUTHORIZED",
+              "retryable": false,
+              "request_id": "req_8f3a1c"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "ProductId": {
+        "name": "product_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "UUID v4 aleatorio por intención. Es un secreto, porque permite recuperar la respuesta: no se registra ni va en la URL. Repetirlo con el mismo cuerpo devuelve el mismo resultado durante 24 horas; con otro cuerpo responde 409.",
+        "schema": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "example": "5f0c6c3e-9a1b-4d2e-8f47-2b6a1c9d0e35"
+        }
+      },
+      "TransactionId": {
+        "name": "transaction_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "CustomerId": {
+        "name": "customer_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "DeliveryId": {
+        "name": "delivery_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    }
+  }
+}
