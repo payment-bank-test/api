@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/main.js",
+    "start": "node --env-file-if-exists=.env dist/main.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0 && node scripts/check-layers.mts",
     "format": "prettier --write .",
@@ -17,9 +17,12 @@
     "check": "sh scripts/check-typescript.sh && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm bundle",
     "security": "sh scripts/security.sh",
     "prepare": "husky || true",
-    "bundle": "node scripts/bundle.mts && node --no-experimental-require-module scripts/smoke-bundle.mts"
+    "bundle": "node scripts/bundle.mts && node --no-experimental-require-module scripts/smoke-bundle.mts",
+    "seed": "pnpm build && node --env-file-if-exists=.env dist/seed.js"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1196.0",
+    "@aws-sdk/lib-dynamodb": "^3.1196.0",
     "@codegenie/serverless-express": "^5.0.0",
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",
@@ -40,6 +43,8 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.5",
     "@types/supertest": "^7.2.1",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",

@@ -4,12 +4,18 @@ API de la tienda: NestJS con arquitectura hexagonal. El contrato está en [`cont
 
 ## Ejecutar
 
-Requisitos: Node 24.9+ y pnpm 11.
+Requisitos: Node 24.9+, pnpm 11 y Docker.
 
 ```sh
 pnpm install
-pnpm build && pnpm start   # http://localhost:3000/v1/health
+cp .env.example .env
+docker compose up -d        # DynamoDB Local
+pnpm seed                   # crea la tabla y los tres cafés
+pnpm start                  # http://localhost:3000/v1/products
 ```
+
+Las pruebas usan el mismo DynamoDB Local. Las respuestas se validan contra `test/contract/openapi.json`, copia del
+contrato publicado en `contracts`: al cambiarlo, `pnpm bundle` allí y copiar `dist/openapi.json`.
 
 ## Calidad
 
