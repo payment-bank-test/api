@@ -6,6 +6,7 @@ Object.assign(process.env, {
   PRODUCTS_TABLE: 'smoke',
   BASE_FEE_IN_CENTS: '0',
   DELIVERY_FEE_IN_CENTS: '0',
+  ALLOWED_ORIGINS: 'https://example.test',
 });
 const require = createRequire(import.meta.url);
 const { handler } = require('../dist-lambda/index.js');
