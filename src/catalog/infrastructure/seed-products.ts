@@ -30,6 +30,24 @@ export const SEED: Product[] = [
     availableUnits: 2,
     reservedUnits: 0,
   },
+  {
+    id: 'a7c3e915-4f62-4a8b-b1d9-7e5c2a0f8b44',
+    name: 'Café del Cauca 340 g',
+    description: 'Tueste medio claro, notas de miel y flor de azahar.',
+    imageUrl: '/images/cauca.avif',
+    priceInCents: 4_000_000,
+    availableUnits: 10,
+    reservedUnits: 0,
+  },
+  {
+    id: '58b0d2f6-9c14-4e73-a2f8-1b6d4c9e0a55',
+    name: 'Café del Tolima 340 g',
+    description: 'Tueste medio, notas de chocolate y ciruela.',
+    imageUrl: '/images/tolima.avif',
+    priceInCents: 3_900_000,
+    availableUnits: 6,
+    reservedUnits: 0,
+  },
 ];
 
 /** Crea los que falten. Nunca sobrescribe: el stock vendido no se repone al repetir la siembra. */

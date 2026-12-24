@@ -10,7 +10,7 @@ Requisitos: Node 24.9+, pnpm 11 y Docker.
 pnpm install
 cp .env.example .env
 docker compose up -d        # DynamoDB Local
-pnpm seed                   # crea la tabla y los tres cafés
+pnpm seed                   # crea la tabla y los cinco cafés
 pnpm start                  # http://localhost:3000/v1/products
 ```
 
