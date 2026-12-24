@@ -13,6 +13,18 @@ export const loadConfig = (env: Record<string, string | undefined>) => {
     return value;
   };
 
+  // Solo orígenes exactos: https, o localhost para desarrollar. Nunca comodines ni rutas.
+  const origins = (name: string) =>
+    required(name)
+      .split(',')
+      .map((raw) => {
+        const origin = raw.trim();
+        if (!/^(https:\/\/[a-z0-9.-]+|http:\/\/localhost)(:\d+)?$/i.test(origin)) {
+          throw new Error(`${name} debe ser una lista de orígenes https separados por comas`);
+        }
+        return origin;
+      });
+
   return {
     productsTable: required('PRODUCTS_TABLE'),
     // Solo en local y en pruebas: apunta a DynamoDB Local.
@@ -21,6 +33,7 @@ export const loadConfig = (env: Record<string, string | undefined>) => {
       baseFeeInCents: cents('BASE_FEE_IN_CENTS'),
       deliveryFeeInCents: cents('DELIVERY_FEE_IN_CENTS'),
     },
+    allowedOrigins: origins('ALLOWED_ORIGINS'),
   };
 };
 

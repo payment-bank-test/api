@@ -74,5 +74,5 @@ jobs:
           aws lambda wait function-updated --function-name coffee-store-api
       - name: Comprobar que responde el commit desplegado
         run: |
-          curl -sS --fail --retry 5 --retry-all-errors -D headers.txt -o /dev/null "${{ vars.SITE_URL }}/v1/health"
+          curl -sS --fail --retry 5 --retry-all-errors -D headers.txt -o /dev/null "${{ vars.API_URL }}/v1/health"
           grep -i "^x-app-version: $GITHUB_SHA" headers.txt
