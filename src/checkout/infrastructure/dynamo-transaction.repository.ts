@@ -11,7 +11,7 @@ import {
   type IdempotencyRecord,
   type NewPurchase,
 } from '../application/transaction-repository';
-import type { FinalStatus, Transaction } from '../domain/transaction';
+import type { DeliveryStatus, FinalStatus, Transaction } from '../domain/transaction';
 import { fromItem, toItem } from './transaction.item';
 
 export type CheckoutTables = {
@@ -81,6 +81,33 @@ export class DynamoTransactionRepository extends TransactionRepository {
     return item ? fromItem(item) : null;
   }
 
+  async findCustomer(id: string) {
+    const item = await this.get(this.tables.customers, { id });
+    // Los anteriores a las consultas no saben de qué compra son: no se pueden autorizar.
+    if (!item?.transaction_id) return null;
+    return {
+      id,
+      transactionId: String(item.transaction_id),
+      fullName: String(item.full_name),
+      email: String(item.email),
+      phone: String(item.phone),
+    };
+  }
+
+  async findDelivery(id: string) {
+    const item = await this.get(this.tables.deliveries, { id });
+    if (!item) return null;
+    return {
+      id,
+      transactionId: String(item.transaction_id),
+      addressLine: String(item.address_line),
+      city: String(item.city),
+      region: String(item.region),
+      status: item.status as DeliveryStatus,
+      productId: typeof item.product_id === 'string' ? item.product_id : undefined,
+    };
+  }
+
   async findKey(keyHash: string, now: Date): Promise<IdempotencyRecord | null> {
     const item = await this.get(this.tables.idempotency, { key_hash: keyHash });
     // El borrado por caducidad no es inmediato.
@@ -129,6 +156,7 @@ export class DynamoTransactionRepository extends TransactionRepository {
           TableName: this.tables.customers,
           Item: {
             id: customer.id,
+            transaction_id: customer.transactionId,
             full_name: customer.fullName,
             email: customer.email,
             phone: customer.phone,
