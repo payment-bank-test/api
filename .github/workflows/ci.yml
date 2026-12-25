@@ -44,9 +44,25 @@ jobs:
           FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
       - run: sh scripts/security.sh
 
+  # La imagen que se despliega: se construye y se prueba en la misma arquitectura que Lambda.
+  image:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - run: docker build --build-arg GIT_SHA="$GITHUB_SHA" -t api:lambda .
+      - run: node scripts/smoke-image.mts api:lambda
+      - name: Vulnerabilidades de la imagen
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          image --quiet --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 api:lambda
+
   # Se activa con la variable DEPLOY_ENABLED, cuando la infraestructura ya existe.
   deploy:
-    needs: [quality, security]
+    needs: [quality, security, image]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -72,6 +88,19 @@ jobs:
       - run: |
           aws lambda update-function-code --function-name coffee-store-api --zip-file fileb://api.zip --query LastModified
           aws lambda wait function-updated --function-name coffee-store-api
+      # Publica la imagen del commit. Sin atestaciones: Lambda no admite ese formato.
+      - name: Publicar la imagen en ECR
+        if: vars.ECR_REPOSITORY != ''
+        env:
+          REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${REPOSITORY%%/*}"
+          if aws ecr describe-images --repository-name "${REPOSITORY#*/}" --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "La imagen de este commit ya está publicada."
+          else
+            docker build --platform linux/arm64 --provenance=false --build-arg GIT_SHA="$GITHUB_SHA" -t "$REPOSITORY:$GITHUB_SHA" .
+            docker push "$REPOSITORY:$GITHUB_SHA"
+          fi
       - name: Comprobar que responde el commit desplegado
         run: |
           curl -sS --fail --retry 5 --retry-all-errors -D headers.txt -o /dev/null "${{ vars.API_URL }}/v1/health"
