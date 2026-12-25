@@ -25,6 +25,16 @@ pnpm start                  # http://localhost:3000/v1/products
 Las pruebas usan el mismo DynamoDB Local. Las respuestas se validan contra `test/contract/openapi.json`, copia del
 contrato publicado en `contracts`: al cambiarlo, `pnpm bundle` allí y copiar `dist/openapi.json`.
 
+## Docker
+
+| Comando                                | Qué construye                            |
+| -------------------------------------- | ---------------------------------------- |
+| `docker build -t api .`                | La imagen de Lambda, la que se despliega |
+| `docker build --target local -t api .` | Un servidor HTTP en el puerto 3000       |
+
+Para levantar la base, el catálogo y la API juntos, `docker compose up` en
+[`store-platform`](https://github.com/payment-bank-test/store-platform).
+
 ## Comprar
 
 El catálogo funciona sin más. Para comprar, completa en `.env` las llaves de prueba de la pasarela y un
