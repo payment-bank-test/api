@@ -18,12 +18,26 @@ Requisitos: Node 24.9+, pnpm 11 y Docker.
 pnpm install
 cp .env.example .env
 docker compose up -d        # DynamoDB Local
-pnpm seed                   # crea la tabla y los cinco cafés
+pnpm seed                   # crea las tablas y los cinco cafés
 pnpm start                  # http://localhost:3000/v1/products
 ```
 
 Las pruebas usan el mismo DynamoDB Local. Las respuestas se validan contra `test/contract/openapi.json`, copia del
 contrato publicado en `contracts`: al cambiarlo, `pnpm bundle` allí y copiar `dist/openapi.json`.
+
+## Comprar
+
+El catálogo funciona sin más. Para comprar, completa en `.env` las llaves de prueba de la pasarela y un
+`TOKEN_SECRET` propio; en AWS se leen cifradas de Parameter Store.
+
+| Ruta                                 | Qué hace                                                        |
+| ------------------------------------ | --------------------------------------------------------------- |
+| `POST /v1/transactions`              | Crea la compra en `PENDING` y entrega su clave (`access_token`) |
+| `POST /v1/transactions/{id}/payment` | Aparta una unidad y envía el cobro una sola vez                 |
+| `GET /v1/transactions/{id}`          | Estado; si está pendiente, lo concilia con la pasarela          |
+
+En AWS, además, una tarea concilia cada minuto lo que quede sin respuesta. Las decisiones están en los ADR de
+[`store-platform`](https://github.com/payment-bank-test/store-platform/tree/main/docs/adr).
 
 ## Calidad
 
