@@ -41,6 +41,8 @@ export abstract class TransactionRepository {
   ): Promise<'settled' | 'already-final' | 'busy'>;
   /** Turno para preguntar a la pasarela: como mucho uno cada `minIntervalMs`. */
   abstract claimCheck(id: string, now: Date, minIntervalMs: number): Promise<boolean>;
-  abstract dueChecks(now: Date, limit: number): Promise<Transaction[]>;
+  /** Ids de lo que toca mirar, lo más antiguo primero. */
+  abstract dueChecks(now: Date, limit: number): Promise<string[]>;
+  abstract postpone(id: string, until: Date): Promise<void>;
   abstract closeRecheck(id: string): Promise<void>;
 }

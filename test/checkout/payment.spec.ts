@@ -215,14 +215,50 @@ describe('cuando no se sabe qué pasó', () => {
     await expect(reconcilePending(w.deps)).resolves.toBe(0);
   });
 
-  it('un envío rechazado se cierra como error al confirmar que no hay cobro', async () => {
+  it('un envío rechazado libera la unidad en la misma petición', async () => {
     const { productId, tx } = await create();
     w.gateway.answer = 'rejected';
-    await pay(tx.id);
+    const { ok, ...result } = await pay(tx.id);
 
-    const checked = await checkTransaction(w.deps, await current(tx.id));
-    expect(checked).toMatchObject({ status: 'ERROR', statusMessage: 'Token inválido' });
+    expect(ok).toBe(true);
+    expect((result as { value: unknown }).value).toMatchObject({
+      status: 'ERROR',
+      statusMessage: 'Token inválido',
+    });
     expect(await w.stock(productId)).toEqual([1, 0, 0]);
+  });
+
+  it('un cobro aún sin resolver a las 24 h avisa y se sigue mirando', async () => {
+    const { tx } = await create();
+    w.gateway.answer = 'unknown';
+    await pay(tx.id);
+    w.forward(16 * 60_000);
+    await reconcilePending(w.deps);
+
+    w.gateway.found = [w.gateway.charged(w.gateway.sent[0]!, 'PENDING')];
+    w.forward(24 * 3600_000);
+    await reconcilePending(w.deps);
+    expect(w.alerts).toContain('LATE_CHARGE');
+    w.forward(3600_000);
+    await expect(reconcilePending(w.deps)).resolves.toBe(1);
+  });
+
+  it('una compra estropeada no detiene la conciliación de las demás', async () => {
+    const [broken, healthy] = [await create(), await create()];
+    w.gateway.answer = 'unknown';
+    await pay(broken.tx.id);
+    await pay(healthy.tx.id);
+    const find = w.deps.transactions.find.bind(w.deps.transactions);
+    const spy = jest.spyOn(w.deps.transactions, 'find').mockImplementation((id) => {
+      return id === broken.tx.id ? Promise.reject(new Error('rota')) : find(id);
+    });
+
+    w.forward(16 * 60_000);
+    await reconcilePending(w.deps);
+
+    expect((await find(healthy.tx.id))?.status).toBe('ERROR');
+    expect(w.alerts).toContain('CHECK_FAILED');
+    spy.mockRestore();
   });
 
   it('con la búsqueda caída no libera, y pasada una hora avisa', async () => {

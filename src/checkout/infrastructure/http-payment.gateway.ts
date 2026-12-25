@@ -47,6 +47,8 @@ export class HttpPaymentGateway extends PaymentGateway {
     try {
       const response = await this.http(`${apiUrl}/transactions`, {
         method: 'POST',
+        // Un 307 reenviaría el cobro.
+        redirect: 'error',
         headers: { authorization: `Bearer ${publicKey}`, 'content-type': 'application/json' },
         signal: AbortSignal.timeout(CHARGE_TIMEOUT_MS),
         body: JSON.stringify({
@@ -87,6 +89,7 @@ export class HttpPaymentGateway extends PaymentGateway {
       `${apiUrl}/transactions?reference=${encodeURIComponent(reference)}`,
       {
         headers: { authorization: `Bearer ${privateKey}` },
+        redirect: 'error',
         signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
       },
     );

@@ -47,6 +47,7 @@ describe('adaptador de la pasarela', () => {
     const [url, init] = http.mock.calls[0]!;
     expect(url).toBe('https://pasarela.example.test/v1/transactions');
     expect(init?.headers).toMatchObject({ authorization: 'Bearer publica' });
+    expect(init?.redirect).toBe('error');
     expect(JSON.parse(init?.body as string)).toMatchObject({
       signature: createHash('sha256').update('ref-15300000COPintegridad').digest('hex'),
       payment_method: { type: 'CARD', token: 'tok_x', installments: 2 },
@@ -105,6 +106,15 @@ describe('secretos', () => {
     await expect(secretsLoader({})()).rejects.toThrow('PAYMENT_API_URL');
   });
 
+  it('rechaza una llave con espacios dentro y quita los de los extremos', async () => {
+    await expect(secretsLoader({ ...env, PAYMENT_PRIVATE_KEY: 'a\nb' })()).rejects.toThrow(
+      'PAYMENT_PRIVATE_KEY',
+    );
+    await expect(secretsLoader({ ...env, TOKEN_SECRET: ' d\n' })()).resolves.toMatchObject({
+      tokenSecret: 'd',
+    });
+  });
+
   it('en AWS salen de Parameter Store, se guardan 5 minutos y un fallo no se guarda', async () => {
     const names = ['payment/api-url', 'payment/public-key', 'payment/private-key'];
     const all = [...names, 'payment/integrity-secret', 'token-secret'];
@@ -126,6 +136,10 @@ describe('secretos', () => {
     now = 5 * 60_000;
     await load();
     expect(send).toHaveBeenCalledTimes(3);
+    // Si refrescar falla, sirve la última lectura.
+    send.mockRejectedValueOnce(new Error('caído'));
+    now = 10 * 60_000;
+    await expect(load()).resolves.toMatchObject({ publicKey: 'payment/public-key' });
   });
 });
 
