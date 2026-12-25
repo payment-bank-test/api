@@ -44,18 +44,29 @@ export const secretsLoader = (
     }
     return Object.fromEntries(
       Object.entries(NAMES).map(([key, [name, variable]]) => {
-        const value = prefix ? found.get(`${prefix}/${name}`) : env[variable];
-        if (!value) throw new Error(`Falta el secreto ${prefix ? name : variable}`);
+        const value = (prefix ? found.get(`${prefix}/${name}`) : env[variable])?.trim();
+        // Un salto de línea dentro de una llave acabaría en el mensaje de error de `fetch`.
+        if (!value || /\s/.test(value)) {
+          throw new Error(`Falta o está mal el secreto ${prefix ? name : variable}`);
+        }
         return [key, value];
       }),
     ) as PaymentSecrets;
   };
 
+  let last: PaymentSecrets | undefined;
   return () => {
     if (!cached || now() - cached.at >= CACHE_MS) {
-      cached = { at: now(), value: read() };
-      // Un fallo no se guarda: el siguiente intento vuelve a leer.
-      cached.value.catch(() => (cached = undefined));
+      const value = read().then(
+        (fresh) => (last = fresh),
+        (error: unknown) => {
+          // No se guarda el fallo; con una lectura anterior se sigue funcionando.
+          cached = undefined;
+          if (last) return last;
+          throw error;
+        },
+      );
+      cached = { at: now(), value };
     }
     return cached.value;
   };

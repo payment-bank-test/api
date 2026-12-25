@@ -193,18 +193,17 @@ export class DynamoTransactionRepository extends TransactionRepository {
   }
 
   async markRejected(id: string, reason: string) {
-    await this.db.send(
-      new UpdateCommand({
-        TableName: this.tables.transactions,
-        Key: { id },
-        UpdateExpression: 'SET rejected_reason = :reason, next_check_at = :now',
-        ConditionExpression: 'attribute_exists(pending)',
-        ExpressionAttributeValues: {
-          ':reason': reason.slice(0, 200),
-          ':now': new Date().toISOString(),
-        },
-      }),
-    );
+    // Si otra petición ya la cerró, no hay nada que anotar.
+    await this.updateIf({
+      TableName: this.tables.transactions,
+      Key: { id },
+      UpdateExpression: 'SET rejected_reason = :reason, next_check_at = :now',
+      ConditionExpression: 'attribute_exists(pending)',
+      ExpressionAttributeValues: {
+        ':reason': reason.slice(0, 200),
+        ':now': new Date().toISOString(),
+      },
+    });
   }
 
   async settle(
@@ -303,7 +302,17 @@ export class DynamoTransactionRepository extends TransactionRepository {
         Limit: limit,
       }),
     );
-    return Items.map(fromItem);
+    return Items.map((item) => String(item.id));
+  }
+
+  async postpone(id: string, until: Date) {
+    await this.updateIf({
+      TableName: this.tables.transactions,
+      Key: { id },
+      UpdateExpression: 'SET next_check_at = :until',
+      ConditionExpression: 'attribute_exists(pending)',
+      ExpressionAttributeValues: { ':until': at(until) },
+    });
   }
 
   async closeRecheck(id: string) {

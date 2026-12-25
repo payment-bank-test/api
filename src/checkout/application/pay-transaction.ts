@@ -1,6 +1,7 @@
 import { fail, notFound, type AppError } from '../../shared/domain/errors';
 import { err, ok, type Result } from '../../shared/domain/result';
 import { decide, type PaymentMethod, type Transaction } from '../domain/transaction';
+import { checkTransaction } from './check-transaction';
 import { sha256 } from './create-transaction';
 import type { CheckoutDeps } from './dependencies';
 import { strategies } from './payment-method-strategy';
@@ -53,7 +54,12 @@ export const payTransaction = async (
       acceptanceToken: input.acceptanceToken,
       personalDataToken: input.personalDataToken,
     });
-    if (outcome.kind === 'rejected') await deps.transactions.markRejected(id, outcome.reason);
+    if (outcome.kind === 'rejected') {
+      await deps.transactions.markRejected(id, outcome.reason);
+      // Se confirma ya que no hay cobro: esperar a la tarea dejaría la unidad apartada sin motivo.
+      const rejected = await deps.transactions.find(id);
+      if (rejected) return ok(await checkTransaction(deps, rejected));
+    }
     if (outcome.kind === 'created') {
       const decision = decide(sent, [outcome.charge], deps.now());
       if (decision.type === 'settle') await deps.transactions.settle(sent, decision, deps.now());
@@ -61,7 +67,7 @@ export const payTransaction = async (
     }
     return ok((await deps.transactions.find(id)) ?? sent);
   } catch (error) {
-    deps.alert('CHECK_FAILED', id, (error as Error).message);
+    deps.alert('CHECK_FAILED', id, (error as Error).name);
     return ok(sent);
   }
 };
