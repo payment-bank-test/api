@@ -4,6 +4,10 @@ import { createRequire } from 'node:module';
 // La sonda no toca la base: valores de relleno para que la configuración cargue.
 Object.assign(process.env, {
   PRODUCTS_TABLE: 'smoke',
+  TRANSACTIONS_TABLE: 'smoke',
+  CUSTOMERS_TABLE: 'smoke',
+  DELIVERIES_TABLE: 'smoke',
+  IDEMPOTENCY_TABLE: 'smoke',
   BASE_FEE_IN_CENTS: '0',
   DELIVERY_FEE_IN_CENTS: '0',
   ALLOWED_ORIGINS: 'https://example.test',

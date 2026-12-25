@@ -5,6 +5,12 @@ import type { Response } from 'express';
 const PROBLEMS = {
   INVALID_REQUEST: { status: 400, title: 'Petición inválida', retryable: false },
   NOT_FOUND: { status: 404, title: 'No encontrado', retryable: false },
+  UNAUTHORIZED: { status: 401, title: 'No autorizado', retryable: false },
+  OUT_OF_STOCK: { status: 409, title: 'Sin unidades', retryable: false },
+  PAYMENT_ALREADY_STARTED: { status: 409, title: 'El pago ya se envió', retryable: false },
+  IDEMPOTENCY_KEY_REUSED: { status: 409, title: 'Clave ya usada', retryable: false },
+  IDEMPOTENCY_IN_PROGRESS: { status: 409, title: 'Petición en curso', retryable: true },
+  VALIDATION_FAILED: { status: 422, title: 'Datos inválidos', retryable: false },
   PAYLOAD_TOO_LARGE: { status: 413, title: 'Cuerpo demasiado grande', retryable: false },
   INTERNAL_ERROR: { status: 500, title: 'Error inesperado', retryable: false },
 } as const;
@@ -13,7 +19,10 @@ export type ProblemCode = keyof typeof PROBLEMS;
 
 /** Error conocido que la capa HTTP traduce a `application/problem+json`. */
 export class Problem extends Error {
-  constructor(readonly code: ProblemCode) {
+  constructor(
+    readonly code: ProblemCode,
+    readonly errors?: { field: string; message: string }[],
+  ) {
     super(code);
   }
 }
@@ -53,6 +62,7 @@ export class ProblemFilter implements ExceptionFilter {
         code,
         retryable,
         request_id: requestId,
+        ...(error instanceof Problem && error.errors ? { errors: error.errors } : {}),
       });
   }
 }
