@@ -1,4 +1,10 @@
-import type { Customer, Delivery, FinalStatus, Transaction } from '../domain/transaction';
+import type {
+  Customer,
+  Delivery,
+  FinalStatus,
+  StoredDelivery,
+  Transaction,
+} from '../domain/transaction';
 
 export type IdempotencyRecord = {
   keyHash: string;
@@ -21,6 +27,8 @@ export type NewPurchase = {
  */
 export abstract class TransactionRepository {
   abstract find(id: string): Promise<Transaction | null>;
+  abstract findCustomer(id: string): Promise<Customer | null>;
+  abstract findDelivery(id: string): Promise<StoredDelivery | null>;
   abstract findKey(keyHash: string, now: Date): Promise<IdempotencyRecord | null>;
   abstract create(
     purchase: NewPurchase,

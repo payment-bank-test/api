@@ -8,7 +8,7 @@ import type { CheckoutDeps } from './dependencies';
 
 export type CreateInput = {
   productId: string;
-  customer: Omit<Customer, 'id'>;
+  customer: Omit<Customer, 'id' | 'transactionId'>;
   delivery: Omit<Delivery, 'id' | 'transactionId'>;
 };
 
@@ -61,7 +61,7 @@ export const createTransaction = async (
   const outcome = await deps.transactions.create(
     {
       transaction,
-      customer: { id: transaction.customerId, ...input.customer },
+      customer: { id: transaction.customerId, transactionId: id, ...input.customer },
       delivery: { id: transaction.deliveryId, transactionId: id, ...input.delivery },
       idempotency: {
         keyHash,

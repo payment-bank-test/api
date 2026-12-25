@@ -45,6 +45,8 @@ El catálogo funciona sin más. Para comprar, completa en `.env` las llaves de p
 | `POST /v1/transactions`              | Crea la compra en `PENDING` y entrega su clave (`access_token`) |
 | `POST /v1/transactions/{id}/payment` | Aparta una unidad y envía el cobro una sola vez                 |
 | `GET /v1/transactions/{id}`          | Estado; si está pendiente, lo concilia con la pasarela          |
+| `GET /v1/customers/{id}`             | Cliente con correo y teléfono enmascarados (con la clave)       |
+| `GET /v1/deliveries/{id}`            | Estado del envío y producto asignado (con la clave)             |
 
 En AWS, además, una tarea concilia cada minuto lo que quede sin respuesta. Las decisiones están en los ADR de
 [`store-platform`](https://github.com/payment-bank-test/store-platform/tree/main/docs/adr).

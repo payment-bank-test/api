@@ -32,7 +32,13 @@ export type Transaction = {
   rejectedReason?: string;
 };
 
-export type Customer = { id: string; fullName: string; email: string; phone: string };
+export type Customer = {
+  id: string;
+  transactionId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+};
 
 export type Delivery = {
   id: string;
@@ -42,6 +48,9 @@ export type Delivery = {
   region: string;
   notes?: string;
 };
+
+export type DeliveryStatus = 'AWAITING_PAYMENT' | 'ASSIGNED' | 'CANCELLED';
+export type StoredDelivery = Delivery & { status: DeliveryStatus; productId?: string };
 
 export type GatewayCharge = {
   id: string;
