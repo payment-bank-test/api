@@ -1,5 +1,6 @@
 import type { Context } from 'aws-lambda';
 import { handler } from '../src/lambda';
+import { world } from './support/checkout';
 import { healthEvent } from './support/health-event';
 
 describe('handler de Lambda', () => {
@@ -20,5 +21,20 @@ describe('handler de Lambda', () => {
 
   it('reutiliza la aplicación en la segunda invocación', async () => {
     await expect(call()).resolves.toMatchObject({ statusCode: 200 });
+  });
+});
+
+describe('tarea de cada minuto', () => {
+  it('concilia en lugar de tratar el evento como una petición', async () => {
+    const w = await world('lambda-schedule');
+    process.env.TRANSACTIONS_TABLE = w.tables.transactions;
+    process.env.SECRETS_PREFIX = '';
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await expect(handler({ source: 'aws.events' } as never, {} as Context)).resolves.toMatchObject({
+      statusCode: 200,
+    });
+    expect(log).toHaveBeenCalledWith('RECONCILE 0');
+    log.mockRestore();
   });
 });

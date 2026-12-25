@@ -8,6 +8,8 @@ import type {
 } from 'aws-lambda';
 import { configureApp } from './app';
 import { AppModule } from './app.module';
+import { reconcilePending } from './checkout/application/check-transaction';
+import { checkoutDeps } from './checkout/infrastructure/checkout-deps';
 
 type Handler = (
   event: APIGatewayProxyEventV2,
@@ -28,6 +30,12 @@ let server: Promise<Handler> | undefined;
 
 /** La aplicación se crea una vez por instancia de Lambda y se reutiliza en las siguientes invocaciones. */
 export const handler: Handler = async (event, context) => {
+  // La tarea de cada minuto (EventBridge) no es una petición HTTP.
+  if ((event as { source?: string }).source === 'aws.events') {
+    const checked = await reconcilePending(checkoutDeps(process.env));
+    console.log(`RECONCILE ${checked}`);
+    return { statusCode: 200 };
+  }
   server ??= createServer();
   return (await server)(event, context);
 };

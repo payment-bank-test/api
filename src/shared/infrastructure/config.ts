@@ -27,6 +27,12 @@ export const loadConfig = (env: Record<string, string | undefined>) => {
 
   return {
     productsTable: required('PRODUCTS_TABLE'),
+    checkoutTables: {
+      transactions: required('TRANSACTIONS_TABLE'),
+      customers: required('CUSTOMERS_TABLE'),
+      deliveries: required('DELIVERIES_TABLE'),
+      idempotency: required('IDEMPOTENCY_TABLE'),
+    },
     // Solo en local y en pruebas: apunta a DynamoDB Local.
     dynamoEndpoint: env.DYNAMODB_ENDPOINT || undefined,
     fees: {
