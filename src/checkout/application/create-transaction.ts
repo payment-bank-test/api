@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { quote } from '../../catalog/domain/product';
+import { quote, type Product } from '../../catalog/domain/product';
 import { fail, notFound, type AppError } from '../../shared/domain/errors';
-import { err, ok, type Result } from '../../shared/domain/result';
+import { chain, err, ok, type Result } from '../../shared/domain/result';
 import { accessToken } from '../domain/access-token';
 import { newNumber, type Customer, type Delivery, type Transaction } from '../domain/transaction';
 import type { CheckoutDeps } from './dependencies';
+import type { NewPurchase } from './transaction-repository';
 
 export type CreateInput = {
   productId: string;
@@ -39,27 +40,26 @@ export const createTransaction = async (
     return transaction ? created(transaction) : err(fail('IDEMPOTENCY_IN_PROGRESS'));
   };
 
-  const previous = await replay();
-  if (previous) return previous;
-
-  const product = await deps.products.find(input.productId);
-  if (!product) return err(notFound);
-
-  const id = randomUUID();
-  const transaction: Transaction = {
-    id,
-    number: newNumber(),
-    status: 'PENDING',
-    productId: product.id,
-    customerId: randomUUID(),
-    deliveryId: randomUUID(),
-    customerEmail: input.customer.email,
-    amounts: quote(product.priceInCents, deps.fees),
-    createdAt: now.toISOString(),
-    updatedAt: now.toISOString(),
+  const findProduct = async () => {
+    const product = await deps.products.find(input.productId);
+    return product ? ok(product) : err(notFound);
   };
-  const outcome = await deps.transactions.create(
-    {
+
+  const buildPurchase = (product: Product): Result<NewPurchase, never> => {
+    const id = randomUUID();
+    const transaction: Transaction = {
+      id,
+      number: newNumber(),
+      status: 'PENDING',
+      productId: product.id,
+      customerId: randomUUID(),
+      deliveryId: randomUUID(),
+      customerEmail: input.customer.email,
+      amounts: quote(product.priceInCents, deps.fees),
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+    };
+    return ok({
       transaction,
       customer: { id: transaction.customerId, transactionId: id, ...input.customer },
       delivery: { id: transaction.deliveryId, transactionId: id, ...input.delivery },
@@ -69,13 +69,18 @@ export const createTransaction = async (
         transactionId: id,
         expiresAt: Math.floor(now.getTime() / 1000) + KEY_TTL_SECONDS,
       },
-    },
-    now,
-  );
+    });
+  };
 
-  if (outcome === 'created') return created(transaction);
-  if (outcome === 'out-of-stock') return err(fail('OUT_OF_STOCK'));
-  // Otra petición con la misma clave ganó la carrera.
-  if (outcome === 'key-taken') return (await replay()) ?? err(fail('IDEMPOTENCY_IN_PROGRESS'));
-  return err(fail('IDEMPOTENCY_IN_PROGRESS'));
+  const save = async (purchase: NewPurchase) => {
+    const outcome = await deps.transactions.create(purchase, now);
+    if (outcome === 'created') return created(purchase.transaction);
+    if (outcome === 'out-of-stock') return err(fail('OUT_OF_STOCK'));
+    // Otra petición con la misma clave ganó la carrera.
+    if (outcome === 'key-taken') return (await replay()) ?? err(fail('IDEMPOTENCY_IN_PROGRESS'));
+    return err(fail('IDEMPOTENCY_IN_PROGRESS'));
+  };
+
+  // Una clave ya usada responde sin volver a crear nada.
+  return (await replay()) ?? chain(findProduct()).andThen(buildPurchase).andThen(save).done();
 };
