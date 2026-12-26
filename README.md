@@ -59,6 +59,9 @@ En AWS, además, una tarea concilia cada minuto lo que quede sin respuesta. Las 
 | `pnpm check`    | Formato, lint, tipos, pruebas y build (lo mismo que CI) |
 | `pnpm security` | gitleaks, osv-scanner y semgrep (necesita Docker)       |
 
+Cobertura el 26/12/2026 (98 pruebas): sentencias 96.78 %, ramas 87.78 %, funciones 97.67 %, líneas 98.34 %.
+El modelo de datos está en [`store-platform`](https://github.com/payment-bank-test/store-platform#modelo-de-datos).
+
 ## Estructura
 
 ```text
