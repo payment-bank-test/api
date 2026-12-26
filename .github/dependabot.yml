@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule: { interval: weekly }
     groups: { npm: { patterns: ['*'] } }
+    # typescript-eslint aún no admite TypeScript 7, y los tipos de Node siguen al Node que se usa.
+    ignore:
+      - { dependency-name: typescript, update-types: ['version-update:semver-major'] }
+      - { dependency-name: '@types/node', update-types: ['version-update:semver-major'] }
     cooldown: { default-days: 7 }
   - package-ecosystem: github-actions
     directory: /
