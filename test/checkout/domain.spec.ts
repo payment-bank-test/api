@@ -44,6 +44,8 @@ describe('decide qué hacer con lo que dice la pasarela', () => {
     expect(decide(rejected, [], at(0))).toMatchObject({
       status: 'ERROR',
       message: 'Token inválido',
+      // Es definitivo: no vuelve a la cola a las 24 h.
+      notFound: false,
     });
   });
 });

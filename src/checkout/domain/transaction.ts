@@ -84,7 +84,7 @@ export const decide = (tx: Transaction, charges: GatewayCharge[], now: Date): De
       type: 'settle',
       status: 'ERROR',
       message: tx.rejectedReason ?? 'El cobro no llegó a la pasarela',
-      notFound: true,
+      notFound: !tx.rejectedReason,
     };
   }
   if (

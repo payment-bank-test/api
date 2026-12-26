@@ -226,6 +226,8 @@ describe('cuando no se sabe qué pasó', () => {
       statusMessage: 'Token inválido',
     });
     expect(await w.stock(productId)).toEqual([1, 0, 0]);
+    w.forward(25 * 3600_000);
+    await expect(reconcilePending(w.deps)).resolves.toBe(0);
   });
 
   it('un cobro aún sin resolver a las 24 h avisa y se sigue mirando', async () => {
