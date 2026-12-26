@@ -288,3 +288,51 @@ describe('cuando no se sabe qué pasó', () => {
     expect(w.alerts).toContain('AMOUNT_MISMATCH');
   });
 });
+
+describe('respuestas que no deben cambiar', () => {
+  it.each([
+    ['la misma clave', true, { ok: true, value: { status: 'APPROVED' } }],
+    ['otra clave', false, { ok: false, error: { code: 'PAYMENT_ALREADY_STARTED' } }],
+  ])('quien pierde la carrera con %s no cobra', async (_, same, expected) => {
+    const { tx } = await create();
+    const key = randomUUID();
+    await pay(tx.id, key);
+    // Lectura vieja: la compra aún parecía sin enviar.
+    const spy = jest.spyOn(w.deps.transactions, 'find').mockResolvedValueOnce(tx);
+
+    await expect(pay(tx.id, same ? key : randomUUID())).resolves.toMatchObject(expected);
+    expect(w.gateway.sent).toHaveLength(1);
+    spy.mockRestore();
+  });
+
+  it('si la reserva choca con otra escritura, pide reintentar y no cobra', async () => {
+    const { tx } = await create();
+    const spy = jest.spyOn(w.deps.transactions, 'startPayment').mockResolvedValueOnce('busy');
+
+    await expect(pay(tx.id)).resolves.toMatchObject({
+      error: { code: 'IDEMPOTENCY_IN_PROGRESS' },
+    });
+    expect(w.gateway.sent).toHaveLength(0);
+    spy.mockRestore();
+  });
+
+  it('repetir un pago con las llaves caídas devuelve el estado', async () => {
+    const { tx } = await create();
+    const key = randomUUID();
+    await pay(tx.id, key);
+    const spy = jest.spyOn(w.gateway, 'ready').mockRejectedValue(new Error('SSM'));
+
+    await expect(pay(tx.id, key)).resolves.toMatchObject({ value: { status: 'APPROVED' } });
+    spy.mockRestore();
+  });
+
+  it('si otra petición guardó la clave sin dejarse leer, pide reintentar', async () => {
+    const productId = await w.product(1);
+    const spy = jest.spyOn(w.deps.transactions, 'create').mockResolvedValueOnce('key-taken');
+
+    await expect(
+      createTransaction(w.deps, randomUUID(), purchaseInput(productId)),
+    ).resolves.toMatchObject({ error: { code: 'IDEMPOTENCY_IN_PROGRESS' } });
+    spy.mockRestore();
+  });
+});
