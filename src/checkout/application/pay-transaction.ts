@@ -1,6 +1,13 @@
 import { fail, notFound, type AppError } from '../../shared/domain/errors';
 import { chain, err, ok, type Result } from '../../shared/domain/result';
-import { decide, type PaymentMethod, type Transaction } from '../domain/transaction';
+import {
+  decide,
+  isSameAttempt,
+  isSent,
+  markSent,
+  type PaymentMethod,
+  type Transaction,
+} from '../domain/transaction';
 import type { ChargeRequest } from './payment-gateway';
 import { checkTransaction } from './check-transaction';
 import { sha256 } from './create-transaction';
@@ -15,7 +22,7 @@ export type PayInput = {
 
 /** Repetir con la misma clave devuelve el estado; con otra, no se vuelve a cobrar. */
 const replay = (tx: Transaction, keyHash: string): Result<Transaction, AppError> =>
-  tx.paymentKeyHash === keyHash ? ok(tx) : err(fail('PAYMENT_ALREADY_STARTED'));
+  isSameAttempt(tx, keyHash) ? ok(tx) : err(fail('PAYMENT_ALREADY_STARTED'));
 
 /** Señal interna, no un código de la API: el cobro ya se envió y no se vuelve a enviar. */
 type AlreadySent = { code: 'ALREADY_SENT'; tx?: Transaction };
@@ -38,8 +45,7 @@ export const payTransaction = async (
     return tx ? ok(tx) : err(notFound);
   };
 
-  const onlyUnsent = (tx: Transaction) =>
-    tx.paymentStartedAt || tx.status !== 'PENDING' ? err(alreadySent(tx)) : ok(tx);
+  const onlyUnsent = (tx: Transaction) => (isSent(tx) ? err(alreadySent(tx)) : ok(tx));
 
   const reserve = async (tx: Transaction): Promise<Result<Reserved, AppError | AlreadySent>> => {
     const method = strategies[input.method.type].prepare(input.method);
@@ -51,12 +57,7 @@ export const payTransaction = async (
     if (started === 'busy') return err(fail('IDEMPOTENCY_IN_PROGRESS'));
     // Otra petición ganó la reserva: la compra que se leyó ya no vale.
     if (started === 'already-started') return err(alreadySent());
-    const sent = {
-      ...tx,
-      paymentStartedAt: deps.now().toISOString(),
-      paymentKeyHash: keyHash,
-    };
-    return ok({ sent, method });
+    return ok({ sent: markSent(tx, keyHash, deps.now()), method });
   };
 
   // Desde aquí el cobro puede existir: nada de lo que falle devuelve error.

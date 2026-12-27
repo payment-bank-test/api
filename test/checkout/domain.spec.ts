@@ -1,5 +1,13 @@
 import { accessToken, matchesToken } from '../../src/checkout/domain/access-token';
-import { decide, type GatewayCharge, newNumber } from '../../src/checkout/domain/transaction';
+import {
+  decide,
+  type GatewayCharge,
+  isSameAttempt,
+  isSent,
+  markSent,
+  newNumber,
+  settlementEffects,
+} from '../../src/checkout/domain/transaction';
 import { aTransaction } from '../support/checkout';
 
 const tx = aTransaction({ paymentStartedAt: '2026-12-25T10:00:00.000Z' });
@@ -62,5 +70,29 @@ describe('clave de compra y número', () => {
   it('el número es legible y distinto cada vez', () => {
     expect(newNumber()).toMatch(/^TX-[0-9A-Z]{8}$/);
     expect(newNumber()).not.toBe(newNumber());
+  });
+});
+
+describe('reglas del cobro', () => {
+  const unsent = aTransaction();
+
+  it('una compra enviada o cerrada ya no se cobra', () => {
+    expect(isSent(unsent)).toBe(false);
+    expect(isSent(markSent(unsent, 'h', new Date()))).toBe(true);
+    expect(isSent({ ...unsent, status: 'ERROR' })).toBe(true);
+  });
+
+  it('reconoce el mismo intento por su clave', () => {
+    const sent = markSent(unsent, 'h', new Date('2026-12-25T10:00:00.000Z'));
+    expect(sent.paymentStartedAt).toBe('2026-12-25T10:00:00.000Z');
+    expect(isSameAttempt(sent, 'h')).toBe(true);
+    expect(isSameAttempt(sent, 'otra')).toBe(false);
+  });
+
+  it('solo lo aprobado vende la unidad y asigna la entrega', () => {
+    expect(settlementEffects('APPROVED')).toEqual({ unit: 'sold', delivery: 'ASSIGNED' });
+    for (const status of ['DECLINED', 'ERROR', 'VOIDED'] as const) {
+      expect(settlementEffects(status)).toEqual({ unit: 'released', delivery: 'CANCELLED' });
+    }
   });
 });

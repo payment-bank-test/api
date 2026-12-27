@@ -4,10 +4,10 @@ import { envelope } from '../../shared/infrastructure/envelope';
 import { Problem } from '../../shared/infrastructure/problem.filter';
 import type { AppError } from '../../shared/domain/errors';
 import type { Result } from '../../shared/domain/result';
-import { checkTransaction } from '../application/check-transaction';
 import { createTransaction } from '../application/create-transaction';
 import type { CheckoutDeps } from '../application/dependencies';
 import { payTransaction } from '../application/pay-transaction';
+import { getTransaction } from '../application/queries';
 import { matchesToken } from '../domain/access-token';
 import type { Transaction } from '../domain/transaction';
 import { IDEMPOTENCY_KEY, paymentInput, transactionInput } from './schemas';
@@ -53,7 +53,14 @@ const key = (value: string | undefined) => {
   return value.toLowerCase();
 };
 
-const unwrap = <T>(result: Result<T, AppError>) => {
+/** Forma de la petición: id válido y alguna clave. De quién es se decide en la aplicación. */
+export const presented = (id: string, token: string | undefined) => {
+  if (!UUID.test(id)) throw new Problem('INVALID_REQUEST');
+  if (!token) throw new Problem('UNAUTHORIZED');
+  return token;
+};
+
+export const unwrap = <T>(result: Result<T, AppError>) => {
   if (!result.ok) throw new Problem(result.error.code);
   return result.value;
 };
@@ -115,16 +122,15 @@ export class TransactionsController {
 
   @Get(':id')
   async one(@Param('id') id: string, @Headers('x-transaction-token') token: string | undefined) {
-    await this.authorize(id, token);
-    const tx = await this.deps.transactions.find(id);
-    if (!tx) throw new Problem('NOT_FOUND');
-    return envelope(present(await checkTransaction(this.deps, tx)));
+    const credential = presented(id, token);
+    return envelope(present(unwrap(await getTransaction(this.deps, id, credential))));
   }
 
   /** La clave se comprueba antes de leer nada; con una ajena, la compra «no existe». */
   private async authorize(id: string, token: string | undefined) {
-    if (!UUID.test(id)) throw new Problem('INVALID_REQUEST');
-    if (!token) throw new Problem('UNAUTHORIZED');
-    if (!matchesToken(await this.deps.tokenSecret(), id, token)) throw new Problem('NOT_FOUND');
+    const credential = presented(id, token);
+    if (!matchesToken(await this.deps.tokenSecret(), id, credential)) {
+      throw new Problem('NOT_FOUND');
+    }
   }
 }

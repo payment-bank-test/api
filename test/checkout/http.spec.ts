@@ -80,6 +80,17 @@ describe('compra por HTTP', () => {
     expect(contractErrors('/transactions/{transaction_id}', 401, missing.body)).toEqual([]);
   });
 
+  it('pagar con la clave de otra compra es 404 aunque el cuerpo esté mal', async () => {
+    const [one, two] = [await create(), await create()];
+
+    const response = await request(app.getHttpServer())
+      .post(`/v1/transactions/${one.body.data.transaction.id}/payment`)
+      .set('X-Transaction-Token', two.body.data.access_token)
+      .send({});
+
+    expect(response.status).toBe(404);
+  });
+
   it.each([
     ['un campo de más', { ...body(), total_in_cents: 1 }],
     ['un teléfono inválido', { ...body(), customer: { ...body().customer, phone: '123' } }],

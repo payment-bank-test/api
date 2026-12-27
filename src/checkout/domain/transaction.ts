@@ -67,6 +67,23 @@ export type Decision =
   | { type: 'wait' }
   | { type: 'mismatch' };
 
+/** Con el cobro enviado o la compra cerrada no se vuelve a cobrar. */
+export const isSent = (tx: Transaction) => Boolean(tx.paymentStartedAt) || tx.status !== 'PENDING';
+
+export const markSent = (tx: Transaction, keyHash: string, now: Date): Transaction => ({
+  ...tx,
+  paymentStartedAt: now.toISOString(),
+  paymentKeyHash: keyHash,
+});
+
+export const isSameAttempt = (tx: Transaction, keyHash: string) => tx.paymentKeyHash === keyHash;
+
+/** Qué pasa con la unidad apartada y con la entrega al cerrar. */
+export const settlementEffects = (status: FinalStatus) =>
+  status === 'APPROVED'
+    ? ({ unit: 'sold', delivery: 'ASSIGNED' } as const)
+    : ({ unit: 'released', delivery: 'CANCELLED' } as const);
+
 /** Sin rastro en la pasarela pasado este tiempo, el cobro no llegó. */
 export const NOT_FOUND_AFTER_MS = 15 * 60_000;
 

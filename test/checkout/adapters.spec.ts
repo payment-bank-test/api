@@ -183,3 +183,35 @@ describe('choques entre escrituras', () => {
     await expect(start(jest.fn().mockRejectedValue(new Error('caída')))).rejects.toThrow('caída');
   });
 });
+
+describe('lo que se escribe al cerrar una compra', () => {
+  const tx = aTransaction({
+    id: 't',
+    productId: 'p',
+    deliveryId: 'd',
+    paymentStartedAt: '2026-12-25T10:00:00.000Z',
+  });
+  const tables = {
+    products: 'p',
+    transactions: 't',
+    customers: 'c',
+    deliveries: 'd',
+    idempotency: 'i',
+  };
+
+  it.each([
+    ['aprobada', { status: 'APPROVED' as const }],
+    ['rechazada', { status: 'DECLINED' as const, message: 'Fondos insuficientes' }],
+    ['sin rastro', { status: 'ERROR' as const, notFound: true }],
+  ])('%s', async (_name, result) => {
+    const send = jest.fn().mockResolvedValue({});
+    const db = { send } as unknown as DynamoDBDocumentClient;
+    await new DynamoTransactionRepository(db, tables).settle(
+      tx,
+      result,
+      new Date('2026-12-25T10:05:00.000Z'),
+    );
+
+    expect(send.mock.calls[0]![0].input).toMatchSnapshot();
+  });
+});

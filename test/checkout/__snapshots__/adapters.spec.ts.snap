@@ -1,0 +1,168 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`lo que se escribe al cerrar una compra aprobada 1`] = `
+{
+  "TransactItems": [
+    {
+      "Update": {
+        "ConditionExpression": "#status = :pending AND attribute_exists(payment_started_at)",
+        "ExpressionAttributeNames": {
+          "#status": "status",
+        },
+        "ExpressionAttributeValues": {
+          ":message": null,
+          ":now": "2026-12-25T10:05:00.000Z",
+          ":pending": "PENDING",
+          ":status": "APPROVED",
+        },
+        "Key": {
+          "id": "t",
+        },
+        "TableName": "t",
+        "UpdateExpression": "REMOVE pending, next_check_at SET #status = :status, status_message = :message, updated_at = :now",
+      },
+    },
+    {
+      "Update": {
+        "ConditionExpression": "reserved_units >= :one",
+        "ExpressionAttributeValues": {
+          ":one": 1,
+        },
+        "Key": {
+          "id": "p",
+        },
+        "TableName": "p",
+        "UpdateExpression": "SET reserved_units = reserved_units - :one ADD sold_units :one",
+      },
+    },
+    {
+      "Update": {
+        "ConditionExpression": "attribute_exists(id)",
+        "ExpressionAttributeNames": {
+          "#status": "status",
+        },
+        "ExpressionAttributeValues": {
+          ":delivery": "ASSIGNED",
+          ":product": "p",
+        },
+        "Key": {
+          "id": "d",
+        },
+        "TableName": "d",
+        "UpdateExpression": "SET #status = :delivery, product_id = :product",
+      },
+    },
+  ],
+}
+`;
+
+exports[`lo que se escribe al cerrar una compra rechazada 1`] = `
+{
+  "TransactItems": [
+    {
+      "Update": {
+        "ConditionExpression": "#status = :pending AND attribute_exists(payment_started_at)",
+        "ExpressionAttributeNames": {
+          "#status": "status",
+        },
+        "ExpressionAttributeValues": {
+          ":message": "Fondos insuficientes",
+          ":now": "2026-12-25T10:05:00.000Z",
+          ":pending": "PENDING",
+          ":status": "DECLINED",
+        },
+        "Key": {
+          "id": "t",
+        },
+        "TableName": "t",
+        "UpdateExpression": "REMOVE pending, next_check_at SET #status = :status, status_message = :message, updated_at = :now",
+      },
+    },
+    {
+      "Update": {
+        "ConditionExpression": "reserved_units >= :one",
+        "ExpressionAttributeValues": {
+          ":one": 1,
+        },
+        "Key": {
+          "id": "p",
+        },
+        "TableName": "p",
+        "UpdateExpression": "SET reserved_units = reserved_units - :one, available_units = available_units + :one",
+      },
+    },
+    {
+      "Update": {
+        "ConditionExpression": "attribute_exists(id)",
+        "ExpressionAttributeNames": {
+          "#status": "status",
+        },
+        "ExpressionAttributeValues": {
+          ":delivery": "CANCELLED",
+        },
+        "Key": {
+          "id": "d",
+        },
+        "TableName": "d",
+        "UpdateExpression": "SET #status = :delivery",
+      },
+    },
+  ],
+}
+`;
+
+exports[`lo que se escribe al cerrar una compra sin rastro 1`] = `
+{
+  "TransactItems": [
+    {
+      "Update": {
+        "ConditionExpression": "#status = :pending AND attribute_exists(payment_started_at)",
+        "ExpressionAttributeNames": {
+          "#status": "status",
+        },
+        "ExpressionAttributeValues": {
+          ":message": null,
+          ":next": "2026-12-26T10:05:00.000Z",
+          ":now": "2026-12-25T10:05:00.000Z",
+          ":pending": "PENDING",
+          ":status": "ERROR",
+        },
+        "Key": {
+          "id": "t",
+        },
+        "TableName": "t",
+        "UpdateExpression": "SET next_check_at = :next, #status = :status, status_message = :message, updated_at = :now",
+      },
+    },
+    {
+      "Update": {
+        "ConditionExpression": "reserved_units >= :one",
+        "ExpressionAttributeValues": {
+          ":one": 1,
+        },
+        "Key": {
+          "id": "p",
+        },
+        "TableName": "p",
+        "UpdateExpression": "SET reserved_units = reserved_units - :one, available_units = available_units + :one",
+      },
+    },
+    {
+      "Update": {
+        "ConditionExpression": "attribute_exists(id)",
+        "ExpressionAttributeNames": {
+          "#status": "status",
+        },
+        "ExpressionAttributeValues": {
+          ":delivery": "CANCELLED",
+        },
+        "Key": {
+          "id": "d",
+        },
+        "TableName": "d",
+        "UpdateExpression": "SET #status = :delivery",
+      },
+    },
+  ],
+}
+`;
