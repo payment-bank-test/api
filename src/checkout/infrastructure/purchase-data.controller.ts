@@ -1,10 +1,9 @@
 import { Controller, Get, Headers, Inject, Param } from '@nestjs/common';
 import { envelope } from '../../shared/infrastructure/envelope';
-import { Problem } from '../../shared/infrastructure/problem.filter';
 import type { CheckoutDeps } from '../application/dependencies';
-import { matchesToken } from '../domain/access-token';
+import { getCustomer, getDelivery } from '../application/queries';
 import { maskEmail, maskPhone } from '../domain/mask';
-import { CHECKOUT, UUID } from './transactions.controller';
+import { CHECKOUT, presented, unwrap } from './transactions.controller';
 
 /** Cliente y entrega de una compra: solo con la clave de esa compra. */
 @Controller()
@@ -13,7 +12,7 @@ export class PurchaseDataController {
 
   @Get('customers/:id')
   async customer(@Param('id') id: string, @Headers('x-transaction-token') token?: string) {
-    const customer = await this.owned(id, token, () => this.deps.transactions.findCustomer(id));
+    const customer = unwrap(await getCustomer(this.deps, id, presented(id, token)));
     return envelope({
       id: customer.id,
       full_name: customer.fullName,
@@ -24,7 +23,7 @@ export class PurchaseDataController {
 
   @Get('deliveries/:id')
   async delivery(@Param('id') id: string, @Headers('x-transaction-token') token?: string) {
-    const delivery = await this.owned(id, token, () => this.deps.transactions.findDelivery(id));
+    const delivery = unwrap(await getDelivery(this.deps, id, presented(id, token)));
     return envelope({
       id: delivery.id,
       transaction_id: delivery.transactionId,
@@ -33,18 +32,5 @@ export class PurchaseDataController {
       city: delivery.city,
       region: delivery.region,
     });
-  }
-
-  /** Sin cabecera no se lee nada; inexistente y ajeno responden igual. */
-  private async owned<T extends { transactionId: string }>(
-    id: string,
-    token: string | undefined,
-    load: () => Promise<T | null>,
-  ) {
-    if (!UUID.test(id)) throw new Problem('INVALID_REQUEST');
-    if (!token) throw new Problem('UNAUTHORIZED');
-    const [found, secret] = await Promise.all([load(), this.deps.tokenSecret()]);
-    if (!found || !matchesToken(secret, found.transactionId, token)) throw new Problem('NOT_FOUND');
-    return found;
   }
 }

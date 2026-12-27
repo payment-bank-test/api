@@ -2,6 +2,7 @@ import { Controller, Get, Inject, Param } from '@nestjs/common';
 import { envelope } from '../../shared/infrastructure/envelope';
 import { Problem } from '../../shared/infrastructure/problem.filter';
 import { getProduct } from '../application/get-product';
+import { listProducts } from '../application/list-products';
 import { ProductRepository } from '../application/product-repository';
 import { quote, type Fees, type Product } from '../domain/product';
 
@@ -18,7 +19,7 @@ export class CatalogController {
 
   @Get('products')
   async list() {
-    const products = await this.products.list();
+    const products = await listProducts(this.products);
     return envelope(products.map((product) => this.present(product)));
   }
 

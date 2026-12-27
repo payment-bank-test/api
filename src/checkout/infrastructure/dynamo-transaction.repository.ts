@@ -11,7 +11,12 @@ import {
   type IdempotencyRecord,
   type NewPurchase,
 } from '../application/transaction-repository';
-import type { DeliveryStatus, FinalStatus, Transaction } from '../domain/transaction';
+import {
+  settlementEffects,
+  type DeliveryStatus,
+  type FinalStatus,
+  type Transaction,
+} from '../domain/transaction';
 import { fromItem, toItem } from './transaction.item';
 
 export type CheckoutTables = {
@@ -239,7 +244,9 @@ export class DynamoTransactionRepository extends TransactionRepository {
     { status, message, notFound }: { status: FinalStatus; message?: string; notFound?: boolean },
     now: Date,
   ) {
-    const approved = status === 'APPROVED';
+    const effects = settlementEffects(status);
+    const sold = effects.unit === 'sold';
+    const assigned = effects.delivery === 'ASSIGNED';
     // Sin rastro del cobro: se deja en el índice para volver a mirar en 24 h.
     const index = notFound ? 'SET next_check_at = :next,' : 'REMOVE pending, next_check_at SET';
     const result = await this.write([
@@ -263,7 +270,7 @@ export class DynamoTransactionRepository extends TransactionRepository {
         Update: {
           TableName: this.tables.products,
           Key: { id: tx.productId },
-          UpdateExpression: approved
+          UpdateExpression: sold
             ? 'SET reserved_units = reserved_units - :one ADD sold_units :one'
             : 'SET reserved_units = reserved_units - :one, available_units = available_units + :one',
           ConditionExpression: 'reserved_units >= :one',
@@ -274,14 +281,14 @@ export class DynamoTransactionRepository extends TransactionRepository {
         Update: {
           TableName: this.tables.deliveries,
           Key: { id: tx.deliveryId },
-          UpdateExpression: approved
+          UpdateExpression: assigned
             ? 'SET #status = :delivery, product_id = :product'
             : 'SET #status = :delivery',
           ConditionExpression: 'attribute_exists(id)',
           ExpressionAttributeNames: { '#status': 'status' },
-          ExpressionAttributeValues: approved
-            ? { ':delivery': 'ASSIGNED', ':product': tx.productId }
-            : { ':delivery': 'CANCELLED' },
+          ExpressionAttributeValues: assigned
+            ? { ':delivery': effects.delivery, ':product': tx.productId }
+            : { ':delivery': effects.delivery },
         },
       },
     ]);

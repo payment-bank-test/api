@@ -12,7 +12,9 @@ export const CHARGE_TIMEOUT_MS = 8_000;
 export const SEARCH_TIMEOUT_MS = 3_000;
 
 /** Traducción de cada método al formato del proveedor. */
-const wireMethod = (method: PaymentMethod) => {
+const wireMethod = (
+  method: PaymentMethod,
+): { type: string; token: string; installments: number } => {
   switch (method.type) {
     case 'CARD':
       return { type: 'CARD', token: method.cardToken, installments: method.installments };
